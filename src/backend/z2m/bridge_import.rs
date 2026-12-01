@@ -278,6 +278,7 @@ impl Z2mBackend {
         self.set_group_aux(&mut lock, link_glight, grp.id, Some(&topic));
         drop(lock);
 
+        // devices that are left out of Bifrost are not part of the group either
         let children = grp
             .members
             .iter()
@@ -285,6 +286,7 @@ impl Z2mBackend {
                 RType::Zone => Light::resource_link(f.ieee_address.as_u64()),
                 _ => Device::zigbee_resource_link(f.ieee_address.as_u64()),
             })
+            .filter(|link| !self.ignored.contains(link))
             .collect();
 
         let mut res = self.state.lock().await;

@@ -138,6 +138,18 @@ pub trait ExtractDeviceProductData {
     fn guess_from_device(dev: &Device) -> Self;
 }
 
+/// Is a device made by Philips Hue (Signify)?
+///
+/// Depending on the firmware, Hue devices report their manufacturer as either
+/// "Philips" or "Signify Netherlands B.V.". This looks at the manufacturer, not
+/// at the model, so Hue devices that we do not know yet are recognized as well.
+#[must_use]
+pub fn is_hue_device(dev: &Device) -> bool {
+    dev.manufacturer.as_deref().is_some_and(|manufacturer| {
+        manufacturer == DeviceProductData::SIGNIFY_MANUFACTURER_NAME || manufacturer == "Philips"
+    })
+}
+
 impl ExtractDeviceProductData for DeviceProductData {
     fn guess_from_device(dev: &Device) -> Self {
         fn str_or_unknown(name: Option<&str>) -> String {

@@ -87,6 +87,7 @@ pub struct Z2mBackend {
     used_group_ids: HashSet<u32>,
     learner: SceneLearn,
     ignore: HashSet<String>,
+    ignored: HashSet<ResourceLink>,
     network: HashMap<String, z2m::api::Device>,
     entstream: Option<EntStream>,
     counter: u32,
@@ -114,6 +115,7 @@ impl Z2mBackend {
         let map = HashMap::new();
         let rmap = HashMap::new();
         let ignore = HashSet::new();
+        let ignored = HashSet::new();
         let learner = SceneLearn::new(name.clone());
         let network = HashMap::new();
         let entstream = None;
@@ -131,6 +133,7 @@ impl Z2mBackend {
             used_group_ids,
             learner,
             ignore,
+            ignored,
             network,
             entstream,
             throttle,

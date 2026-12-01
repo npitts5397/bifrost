@@ -151,6 +151,22 @@ z2m:
     # - There usually no reason to go above 60.
     # - Have fun experimenting :-)
     streaming_fps: 20
+
+    # Only show Hue devices
+    # [optional!]
+    #
+    # If true, devices that are not made by Hue (Signify) are left out of
+    # Bifrost entirely: they are not shown in the Hue app, and are not part of
+    # the rooms and zones that contain them. They still work in Zigbee2MQTT,
+    # including as part of its groups.
+    #
+    # Hue devices are recognized by their manufacturer, not by their model, so
+    # new Hue devices are shown without Bifrost having to know them.
+    #
+    # Devices that were added by an earlier run are removed again.
+    #
+    # If not specified (or false), every device is shown.
+    only_hue_devices: true
   ...
 
 # In-memory Zigbee2MQTT test server [optional!]

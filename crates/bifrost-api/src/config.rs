@@ -46,6 +46,8 @@ pub struct Z2mServer {
     pub group_prefix: Option<String>,
     pub disable_tls_verify: Option<bool>,
     pub streaming_fps: Option<NonZeroU32>,
+    /// Leave out every device that is not a Hue device (by manufacturer)
+    pub only_hue_devices: Option<bool>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]
