@@ -2,7 +2,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::{collections::BTreeMap, num::NonZeroU32};
 
 use camino::Utf8PathBuf;
-use hue::api::GroupArchetype;
+use hue::api::{DeviceArchetype, GroupArchetype};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
@@ -46,6 +46,9 @@ pub struct Z2mServer {
     pub group_prefix: Option<String>,
     pub disable_tls_verify: Option<bool>,
     pub streaming_fps: Option<NonZeroU32>,
+    /// The archetype (the icon in the Hue app) of devices, by friendly name or
+    /// by model
+    pub device_archetypes: Option<BTreeMap<String, DeviceArchetype>>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]

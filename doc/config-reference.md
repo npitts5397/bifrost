@@ -151,6 +151,22 @@ z2m:
     # - There usually no reason to go above 60.
     # - Have fun experimenting :-)
     streaming_fps: 20
+
+    # The icon of devices in the Hue app
+    # [optional!]
+    #
+    # The icon of a device is set by its "archetype". Bifrost knows the
+    # archetype of many Hue models, and guesses the archetype of other Hue
+    # lights from their description in Zigbee2MQTT. Use this to set the
+    # archetype yourself, by the friendly name or by the model of a device.
+    # A friendly name takes precedence over a model.
+    #
+    # Examples of archetypes: classic_bulb, sultan_bulb, candle_bulb,
+    # spot_bulb, recessed_ceiling, ceiling_round, pendant_round, floor_shade,
+    # table_shade, hue_signe, hue_lightstrip, hue_play, plug
+    device_archetypes:
+      "Living Room lamp": table_shade
+      "VZM31-SN": ceiling_round
   ...
 
 # In-memory Zigbee2MQTT test server [optional!]

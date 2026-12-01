@@ -28,6 +28,23 @@ use crate::model::state::AuxData;
 use crate::resource::Resources;
 
 impl Z2mBackend {
+    /// The archetype (icon) that the config gives to a device, by its name
+    /// first, and otherwise by its model
+    fn configured_archetype(&self, apidev: &z2m::api::Device) -> Option<DeviceArchetype> {
+        let archetypes = self.server.device_archetypes.as_ref()?;
+
+        archetypes
+            .get(&apidev.friendly_name)
+            .or_else(|| {
+                let model = apidev.model_id.as_deref()?;
+                archetypes
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(model))
+                    .map(|(_, archetype)| archetype)
+            })
+            .cloned()
+    }
+
     pub async fn add_light(
         &mut self,
         apidev: &z2m::api::Device,
@@ -41,7 +58,13 @@ impl Z2mBackend {
         let link_taurus = Taurus::resource_link(apidev.ieee_address.as_u64());
         let link_zigcon = ZigbeeConnectivity::zigbee_resource_link(apidev.ieee_address.as_u64());
 
-        let product_data = DeviceProductData::guess_from_device(apidev);
+        let mut product_data = DeviceProductData::guess_from_device(apidev);
+
+        // an archetype from the config wins over what we know or guess
+        if let Some(archetype) = self.configured_archetype(apidev) {
+            product_data.product_archetype = archetype;
+        }
+
         let metadata = LightMetadata::new(product_data.product_archetype.clone(), name);
 
         let effects =
@@ -157,6 +180,9 @@ impl Z2mBackend {
             status: ZigbeeConnectivityStatus::Connected,
         };
 
+        let fresh_product_data = dev.product_data.clone();
+        let fresh_archetype = dev.metadata.archetype.clone();
+
         let mut res = self.state.lock().await;
         res.aux_set(
             &link_light,
@@ -167,6 +193,22 @@ impl Z2mBackend {
         res.add(&link_enttm, Resource::Entertainment(enttm))?;
         res.add(&link_taurus, Resource::Taurus(taurus))?;
         res.add(&link_zigcon, Resource::ZigbeeConnectivity(zigcon))?;
+
+        // Devices that were saved by an earlier run are kept as they are, so
+        // bring their product data and icon up to date. Nothing is written (and
+        // no event is sent) when there is nothing to change.
+        let outdated = res.get::<Device>(&link_device).is_ok_and(|d| {
+            d.product_data != fresh_product_data || d.metadata.archetype != fresh_archetype
+        });
+        if outdated {
+            res.update::<Device>(&link_device.rid, |d| {
+                d.product_data = fresh_product_data;
+                d.metadata.archetype = fresh_archetype.clone();
+            })?;
+            res.update::<Light>(&link_light.rid, |l| {
+                l.metadata.archetype = fresh_archetype;
+            })?;
+        }
         drop(res);
 
         Ok(())
