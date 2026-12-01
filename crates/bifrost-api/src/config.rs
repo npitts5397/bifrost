@@ -50,6 +50,8 @@ pub struct Z2mServer {
     pub disable_tls_verify: Option<bool>,
     pub streaming_fps: Option<NonZeroU32>,
     pub streaming_max_channels_per_frame: Option<NonZeroUsize>,
+    /// Log statistics about an entertainment stream every this many seconds
+    pub streaming_stats_interval_secs: Option<NonZeroU32>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Eq, PartialEq)]

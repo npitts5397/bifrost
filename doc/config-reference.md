@@ -182,6 +182,21 @@ z2m:
     # - Higher numbers mean greater load on your Zigbee mesh.
     # - Lower numbers make each channel react more slowly.
     streaming_max_channels_per_frame: 4
+
+    # Streaming mode ("Entertainment mode" / "Hue Sync") statistics
+    # [optional!]
+    #
+    # Log statistics about the entertainment stream every this many seconds
+    # (frames in, channels and Zigbee messages sent per second, and the longest
+    # time between two updates of a channel, in frames). Useful for comparing
+    # settings, since it shows what a setting did to the traffic.
+    #
+    # Whatever this is set to, a summary of the same numbers is logged when a
+    # stream ends, and the streaming settings in effect are logged when
+    # Bifrost starts.
+    #
+    # If not specified, only the summary and the settings are logged.
+    streaming_stats_interval_secs: 10
   ...
 
 # In-memory Zigbee2MQTT test server [optional!]

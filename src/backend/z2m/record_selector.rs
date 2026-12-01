@@ -41,6 +41,21 @@ impl RecordSelector {
             .max(1)
     }
 
+    /// The longest time, in frames, between two updates of a record, as it
+    /// stands now: the frames since the least recently sent record was sent,
+    /// plus the one in which it will be sent again
+    ///
+    /// This is 0 if the selector is not limiting anything, since every record
+    /// is then sent for every frame.
+    #[must_use]
+    pub fn update_gap(&self) -> u64 {
+        self.last_sent
+            .values()
+            .map(|sent| self.frame.saturating_sub(*sent) + 1)
+            .max()
+            .unwrap_or(0)
+    }
+
     /// Select the records of this frame that should be sent
     ///
     /// The selected records are returned in their original order.
@@ -180,6 +195,27 @@ mod tests {
         let mut next = frame(4);
         next.remove(2);
         assert_eq!(addrs(&sel.select(next)), [0x1000, 0x1003]);
+    }
+
+    #[test]
+    fn update_gap_is_zero_when_nothing_is_limited() {
+        let mut sel = RecordSelector::new(None);
+        sel.select(frame(14));
+        assert_eq!(sel.update_gap(), 0);
+    }
+
+    #[test]
+    fn update_gap_matches_the_number_of_slices() {
+        // 14 records, 4 per frame: every record is sent every 4th frame
+        let mut sel = RecordSelector::new(Some(4));
+        let slices = u64::try_from(sel.slices(14)).unwrap();
+
+        let mut peak = 0;
+        for _ in 0..50 {
+            sel.select(frame(14));
+            peak = peak.max(sel.update_gap());
+        }
+        assert_eq!(peak, slices);
     }
 
     #[test]
