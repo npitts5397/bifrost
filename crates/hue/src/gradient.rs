@@ -122,8 +122,7 @@ pub const GRADIENT_LCX002: GradientProductData = GradientProductData {
     ],
 };
 
-// These values were inferred based on the pixel length of the LCX001 and LCX002 being ~5" which would indicate the LCX003 has 24 pixels.
-// The segment lengths is the best geuss based on video reviews of the model, and inferance from the LCX001 and LCX002 for 24 pixels.
+// Pixel count and segment layout were read from the Hue CLIP API of a real Hue bridge (firmware 1.163.5).
 // The LCX001 Position Data as it is assumed to be identical to the other two play gradient models.
 pub const GRADIENT_LCX003: GradientProductData = GradientProductData {
     pixel_count: 24,
@@ -132,15 +131,15 @@ pub const GRADIENT_LCX003: GradientProductData = GradientProductData {
     entertainment_segments: &[
         EntertainmentSegment {
             start: 0,
+            length: 2,
+        },
+        EntertainmentSegment {
+            start: 2,
             length: 3,
         },
         EntertainmentSegment {
-            start: 3,
-            length: 3,
-        },
-        EntertainmentSegment {
-            start: 6,
-            length: 4,
+            start: 5,
+            length: 5,
         },
         EntertainmentSegment {
             start: 10,
@@ -148,15 +147,15 @@ pub const GRADIENT_LCX003: GradientProductData = GradientProductData {
         },
         EntertainmentSegment {
             start: 14,
-            length: 4,
+            length: 5,
         },
         EntertainmentSegment {
-            start: 18,
+            start: 19,
             length: 3,
         },
         EntertainmentSegment {
-            start: 21,
-            length: 3,
+            start: 22,
+            length: 2,
         },
     ],
 };
@@ -260,6 +259,46 @@ pub const GRADIENT_929004610402: &GradientProductData = &GradientProductData {
     // 929004610402 is the 3m-long Hue Flux strip light, which has 18 cuttable parts that seem to be the smallest addressable physical unit.
     // Each cuttable part contains 6 groups of SMD LEDs.
     // Although it has 18 possible segments, it's not possible to specify more than 9 colors in the zigbee message.
+};
+
+// Hue Signe gradient floor lamp (915005987201, 915005987601).
+// Pixel count, points capable and segments were read from the Hue CLIP API of a real Hue bridge (firmware 1.163.5):
+// the lamp has 10 pixels, which the bridge groups into 7 entertainment segments.
+// The channel positions are the same placeholders as for the other multi-segment lights.
+pub const GRADIENT_SIGNE: GradientProductData = GradientProductData {
+    pixel_count: 10,
+    points_capable: 5,
+    entertainment_channel_positions: POSITIONS_929004610402,
+    entertainment_segments: &[
+        EntertainmentSegment {
+            start: 0,
+            length: 1,
+        },
+        EntertainmentSegment {
+            start: 1,
+            length: 1,
+        },
+        EntertainmentSegment {
+            start: 2,
+            length: 2,
+        },
+        EntertainmentSegment {
+            start: 4,
+            length: 2,
+        },
+        EntertainmentSegment {
+            start: 6,
+            length: 2,
+        },
+        EntertainmentSegment {
+            start: 8,
+            length: 1,
+        },
+        EntertainmentSegment {
+            start: 9,
+            length: 1,
+        },
+    ],
 };
 
 // hardcoded channel positions likely used by all other multi-segment light strips
