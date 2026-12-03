@@ -83,13 +83,13 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
     maplit::btreemap! {
         "915005987201" => SPD::signify("Signe gradient floor", HueSigne, "100b-118").with_gradient(GRADIENT_SIGNE.clone()),
         "915005987601" => SPD::signify("Signe gradient floor", HueSigne, "100b-118").with_gradient(GRADIENT_SIGNE.clone()),
-        "LCA003" => SPD::signify_generic("Hue white and color ambiance E26/E27", SultanBulb),
-        "LCA009" => SPD::signify_generic("Hue white and color ambiance E26/A19", SultanBulb),
-        "LCD006" => SPD::signify_generic("Hue white and color ambiance retrofit downlight", RecessedCeiling),
-        "LCE001" => SPD::signify_generic("Hue white and color ambiance E12", CandleBulb),
-        "LCT024" => SPD::signify_generic("Hue white and color ambiance Play lightbar", HuePlay),
-        "929003736601_01" => SPD::signify_generic("Hue Datura", CeilingRound),
-        "929003736601_02" => SPD::signify_generic("Hue Datura", CeilingRound),
+        "LCA003" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
+        "LCA009" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
+        "LCD006" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
+        "LCE001" => SPD::signify("Hue color candle", CandleBulb, "100b-114"),
+        "LCT024" => SPD::signify("Hue play", HuePlay, "100b-10e"),
+        "929003736601_01" => SPD::signify("Hue Datura bottom", CeilingRound, "100b-11f"),
+        "929003736601_02" => SPD::signify("Hue Datura top", CeilingRound, "100b-11f"),
         "929003053301_01" => SPD::signify("Hue Ensis up", PendantLong, "100b-11f"),
         "929003053301_02" => SPD::signify("Hue Ensis down", PendantLong, "100b-11f"),
         "929004610402" => SPD::signify("Hue Flux strip light", HueLightstrip, "100b-118").with_gradient(GRADIENT_929004610402.clone()),
@@ -98,7 +98,7 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
         "LCA007" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
         "LCA014" => SPD::signify("Hue color lamp", SultanBulb, "100b-129"),
         "LCA015" => SPD::signify("Hue color lamp", SultanBulb, "100b-129"),
-        "LCB001" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-112"),
+        "LCB001" => SPD::signify("Hue color downlight", FloodBulb, "100b-112"),
         "LCB002" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
         "LCD007" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
         "LCE002" => SPD::signify("Hue color candle", CandleBulb, "100b-114"),
@@ -113,6 +113,7 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
         "LCX005" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
         "LCX006" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
         "LCX007" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
+        "LLC011" => SPD::signify("Hue bloom", HueBloom, "100b-103"),
         "LLC020" => SPD::signify("Hue go", HueGo, "100b-108"),
         "LOM001" => SPD::signify("Hue Smart plug", Plug, "100b-115"),
         "LST002" => SPD::signify("Hue lightstrip plus", HueLightstrip, "100b-10f"),
@@ -250,23 +251,87 @@ mod tests {
     }
 
     #[test]
-    fn lights_without_known_platform_type_have_none() {
-        assert!(product_data("LCA009").is_some());
-        assert_eq!(hardware_platform_type("LCA009"), None);
+    fn unknown_models_have_no_platform_type() {
+        assert_eq!(hardware_platform_type("does-not-exist"), None);
     }
 
+    // Values read from a real Hue bridge
     #[test]
-    fn archetypes_of_common_hue_lights() {
-        for (model, archetype) in [
-            ("LCA003", DeviceArchetype::SultanBulb),
-            ("LCA009", DeviceArchetype::SultanBulb),
-            ("LCD006", DeviceArchetype::RecessedCeiling),
-            ("LCE001", DeviceArchetype::CandleBulb),
-            ("LCT024", DeviceArchetype::HuePlay),
-            ("929003736601_01", DeviceArchetype::CeilingRound),
-            ("929003736601_02", DeviceArchetype::CeilingRound),
+    fn lights_from_a_real_hue_bridge() {
+        for (model, name, archetype, platform) in [
+            (
+                "LCA003",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-114",
+            ),
+            (
+                "LCA005",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-114",
+            ),
+            (
+                "LCA007",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-114",
+            ),
+            (
+                "LCA009",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-114",
+            ),
+            (
+                "LCA015",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-129",
+            ),
+            (
+                "LCB001",
+                "Hue color downlight",
+                DeviceArchetype::FloodBulb,
+                "100b-112",
+            ),
+            (
+                "LCD006",
+                "Hue color downlight",
+                DeviceArchetype::RecessedCeiling,
+                "100b-114",
+            ),
+            (
+                "LCE001",
+                "Hue color candle",
+                DeviceArchetype::CandleBulb,
+                "100b-114",
+            ),
+            (
+                "LCT016",
+                "Hue color lamp",
+                DeviceArchetype::SultanBulb,
+                "100b-10c",
+            ),
+            ("LCT024", "Hue play", DeviceArchetype::HuePlay, "100b-10e"),
+            ("LLC011", "Hue bloom", DeviceArchetype::HueBloom, "100b-103"),
+            (
+                "929003736601_01",
+                "Hue Datura bottom",
+                DeviceArchetype::CeilingRound,
+                "100b-11f",
+            ),
+            (
+                "929003736601_02",
+                "Hue Datura top",
+                DeviceArchetype::CeilingRound,
+                "100b-11f",
+            ),
         ] {
-            assert_eq!(product_archetype(model), Some(archetype), "{model}");
+            let data = product_data(model).unwrap_or_else(|| panic!("{model} is missing"));
+            assert_eq!(data.product_name, name, "{model}");
+            assert_eq!(data.product_archetype, archetype, "{model}");
+            assert_eq!(data.hardware_platform_type, Some(platform), "{model}");
         }
     }
 
