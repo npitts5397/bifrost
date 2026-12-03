@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use hue::api::{Device, DeviceArchetype, DeviceProductData, Metadata, RType, Resource};
+use hue::api::{
+    Device, DeviceArchetype, DeviceProductData, Entertainment, Metadata, RType, Resource,
+};
 use z2m::api::IeeeAddress;
 
 use crate::common::fixture::{
@@ -75,6 +77,48 @@ async fn devices_saved_with_an_old_icon_are_refreshed() -> TestResult<()> {
         DeviceArchetype::HueLightstrip
     );
     assert_eq!(device.metadata.archetype, DeviceArchetype::HueLightstrip);
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn saved_entertainment_proxy_flag_is_refreshed() -> TestResult<()> {
+    let ieee: IeeeAddress = serde_json::from_str(&format!("\"{}\"", STRIP.ieee_address()))?;
+    let device_link = RType::Device.deterministic(&ieee);
+    let enttm_link = RType::Entertainment.deterministic(&ieee);
+
+    let mut bridge = TestBridge::start_with_seed(
+        Z2mFixture::new()
+            .with_device(strip())
+            .with_group(Z2mGroupFixture::new(&ROOM).with_member(&strip()))
+            .into_state(),
+        |resources| {
+            // saved while the flag was wrong (the strip can be a proxy)
+            let enttm = Entertainment {
+                equalizer: true,
+                owner: device_link,
+                proxy: false,
+                renderer: true,
+                max_streams: None,
+                renderer_reference: None,
+                segments: None,
+            };
+            resources.add(&enttm_link, Resource::Entertainment(enttm))?;
+            Ok(())
+        },
+    )
+    .await?;
+    bridge.wait_for_room(&ROOM).await?;
+
+    let entertainments = bridge
+        .hue_client
+        .get_resources::<Entertainment>(RType::Entertainment)
+        .await?;
+    let enttm = entertainments
+        .iter()
+        .find(|e| e.owner == device_link)
+        .expect("the entertainment service is there");
+    assert!(enttm.proxy);
 
     Ok(())
 }

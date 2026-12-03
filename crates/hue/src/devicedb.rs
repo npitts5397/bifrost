@@ -25,6 +25,9 @@ pub struct SimpleProductData<'a> {
     pub product_archetype: DeviceArchetype,
     pub hardware_platform_type: Option<&'a str>,
     pub gradient: Option<GradientProductData>,
+    /// Whether the light can be used as an entertainment stream proxy. `None`
+    /// means unknown, and the light is treated as a proxy.
+    pub proxy: Option<bool>,
 }
 
 impl<'a> SimpleProductData<'a> {
@@ -42,6 +45,7 @@ impl<'a> SimpleProductData<'a> {
             product_archetype,
             hardware_platform_type: None,
             gradient: None,
+            proxy: None,
         }
     }
 
@@ -59,6 +63,15 @@ impl<'a> SimpleProductData<'a> {
             product_archetype,
             hardware_platform_type: Some(hardware_platform_type),
             gradient: None,
+            proxy: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_proxy(self, proxy: bool) -> Self {
+        Self {
+            proxy: Some(proxy),
+            ..self
         }
     }
 
@@ -82,23 +95,23 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
 
     maplit::btreemap! {
         "915005987201" => SPD::signify("Signe gradient floor", HueSigne, "100b-118").with_gradient(GRADIENT_SIGNE.clone()),
-        "915005987601" => SPD::signify("Signe gradient floor", HueSigne, "100b-118").with_gradient(GRADIENT_SIGNE.clone()),
-        "LCA003" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
-        "LCA009" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
-        "LCD006" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
-        "LCE001" => SPD::signify("Hue color candle", CandleBulb, "100b-114"),
-        "LCT024" => SPD::signify("Hue play", HuePlay, "100b-10e"),
-        "929003736601_01" => SPD::signify("Hue Datura bottom", CeilingRound, "100b-11f"),
-        "929003736601_02" => SPD::signify("Hue Datura top", CeilingRound, "100b-11f"),
+        "915005987601" => SPD::signify("Signe gradient floor", HueSigne, "100b-118").with_gradient(GRADIENT_SIGNE.clone()).with_proxy(true),
+        "LCA003" => SPD::signify("Hue color lamp", SultanBulb, "100b-114").with_proxy(true),
+        "LCA009" => SPD::signify("Hue color lamp", SultanBulb, "100b-114").with_proxy(true),
+        "LCD006" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114").with_proxy(true),
+        "LCE001" => SPD::signify("Hue color candle", CandleBulb, "100b-114").with_proxy(true),
+        "LCT024" => SPD::signify("Hue play", HuePlay, "100b-10e").with_proxy(true),
+        "929003736601_01" => SPD::signify("Hue Datura bottom", CeilingRound, "100b-11f").with_proxy(true),
+        "929003736601_02" => SPD::signify("Hue Datura top", CeilingRound, "100b-11f").with_proxy(true),
         "929003053301_01" => SPD::signify("Hue Ensis up", PendantLong, "100b-11f"),
         "929003053301_02" => SPD::signify("Hue Ensis down", PendantLong, "100b-11f"),
         "929004610402" => SPD::signify("Hue Flux strip light", HueLightstrip, "100b-118").with_gradient(GRADIENT_929004610402.clone()),
         "LCA001" => SPD::signify("Hue color lamp", SultanBulb, "100b-112"),
-        "LCA005" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
-        "LCA007" => SPD::signify("Hue color lamp", SultanBulb, "100b-114"),
+        "LCA005" => SPD::signify("Hue color lamp", SultanBulb, "100b-114").with_proxy(true),
+        "LCA007" => SPD::signify("Hue color lamp", SultanBulb, "100b-114").with_proxy(true),
         "LCA014" => SPD::signify("Hue color lamp", SultanBulb, "100b-129"),
-        "LCA015" => SPD::signify("Hue color lamp", SultanBulb, "100b-129"),
-        "LCB001" => SPD::signify("Hue color downlight", FloodBulb, "100b-112"),
+        "LCA015" => SPD::signify("Hue color lamp", SultanBulb, "100b-129").with_proxy(true),
+        "LCB001" => SPD::signify("Hue color downlight", FloodBulb, "100b-112").with_proxy(true),
         "LCB002" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
         "LCD007" => SPD::signify("Hue color downlight", RecessedCeiling, "100b-114"),
         "LCE002" => SPD::signify("Hue color candle", CandleBulb, "100b-114"),
@@ -106,14 +119,15 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
         "LCT007" => SPD::signify("Hue color lamp", SultanBulb, "100b-104"),
         "LCT014" => SPD::signify("Hue color lamp", SultanBulb, "100b-10c"),
         "LCT015" => SPD::signify("Hue color lamp", SultanBulb, "100b-10c"),
-        "LCT016" => SPD::signify("Hue color lamp", SultanBulb, "100b-10c"),
+        "LCT016" => SPD::signify("Hue color lamp", SultanBulb, "100b-10c").with_proxy(true),
         "LCX001" => SPD::signify("Hue play gradient lightstrip", HueLightstripTv, "100b-118").with_gradient(GRADIENT_LCX001.clone()),
         "LCX002" => SPD::signify("Hue play gradient lightstrip", HueLightstripTv, "100b-118").with_gradient(GRADIENT_LCX002.clone()),
-        "LCX003" => SPD::signify("Hue play gradient lightstrip", HueLightstripTv, "100b-118").with_gradient(GRADIENT_LCX003.clone()),
+        "LCX003" => SPD::signify("Hue play gradient lightstrip", HueLightstripTv, "100b-118").with_gradient(GRADIENT_LCX003.clone()).with_proxy(true),
         "LCX005" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
         "LCX006" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
         "LCX007" => SPD::signify("Hue play gradient lightstrip", HueLightstripPc, "100b-118").with_gradient(GRADIENT_LCX005.clone()),
-        "LLC011" => SPD::signify("Hue bloom", HueBloom, "100b-103"),
+        // A first generation Hue bloom: the real bridge does not allow it as a stream proxy
+        "LLC011" => SPD::signify("Hue bloom", HueBloom, "100b-103").with_proxy(false),
         "LLC020" => SPD::signify("Hue go", HueGo, "100b-108"),
         "LOM001" => SPD::signify("Hue Smart plug", Plug, "100b-115"),
         "LST002" => SPD::signify("Hue lightstrip plus", HueLightstrip, "100b-10f"),
@@ -138,6 +152,7 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
             product_archetype: UnknownArchetype,
             hardware_platform_type: Some("1144-0"),
             gradient: None,
+            proxy: None,
         },
         "GreenPower_2" => SPD {
             model_id: Some("FOHSWITCH"),
@@ -146,6 +161,7 @@ fn make_product_data() -> BTreeMap<&'static str, SimpleProductData<'static>> {
             product_archetype: UnknownArchetype,
             hardware_platform_type: None,
             gradient: None,
+            proxy: None,
         },
     }
 }
@@ -165,6 +181,15 @@ pub fn hardware_platform_type(model_id: &str) -> Option<&'static str> {
     product_data(model_id).and_then(|pd| pd.hardware_platform_type)
 }
 
+/// Whether a light can be the proxy of an entertainment stream. Lights that are not
+/// in the database (or have no data) are assumed to be able to.
+#[must_use]
+pub fn entertainment_proxy(model_id: &str) -> bool {
+    product_data(model_id)
+        .and_then(|pd| pd.proxy)
+        .unwrap_or(true)
+}
+
 #[must_use]
 pub fn gradient_product_data(model_id: &str) -> GradientProductData {
     product_data(model_id)
@@ -176,7 +201,8 @@ pub fn gradient_product_data(model_id: &str) -> GradientProductData {
 mod tests {
     use crate::api::{DeviceArchetype, OrderType, OrientationType};
     use crate::devicedb::{
-        gradient_product_data, hardware_platform_type, product_archetype, product_data,
+        entertainment_proxy, gradient_product_data, hardware_platform_type, product_archetype,
+        product_data,
     };
 
     #[test]
@@ -333,6 +359,39 @@ mod tests {
             assert_eq!(data.product_archetype, archetype, "{model}");
             assert_eq!(data.hardware_platform_type, Some(platform), "{model}");
         }
+    }
+
+    // Values read from a real Hue bridge: only the first generation bloom is not
+    // allowed to be a stream proxy
+    #[test]
+    fn entertainment_proxy_of_lights_from_a_real_hue_bridge() {
+        assert!(!entertainment_proxy("LLC011"));
+        for model in [
+            "LCA003",
+            "LCA005",
+            "LCA007",
+            "LCA009",
+            "LCA015",
+            "LCB001",
+            "LCD006",
+            "LCE001",
+            "LCT016",
+            "LCT024",
+            "LCX003",
+            "915005987601",
+            "929003736601_01",
+            "929003736601_02",
+        ] {
+            assert!(entertainment_proxy(model), "{model}");
+        }
+    }
+
+    #[test]
+    fn entertainment_proxy_defaults_to_true() {
+        // lights that were not seen on a real Hue bridge, and unknown lights
+        assert!(entertainment_proxy("LCX001"));
+        assert!(entertainment_proxy("915005987201"));
+        assert!(entertainment_proxy("does-not-exist"));
     }
 
     #[test]

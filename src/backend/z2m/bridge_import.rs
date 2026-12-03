@@ -13,7 +13,7 @@ use hue::api::{
     SceneActive, SceneMetadata, SceneRecall, SceneStatus, Stub, Taurus, ZigbeeConnectivity,
     ZigbeeConnectivityStatus, Zone,
 };
-use hue::devicedb::gradient_product_data;
+use hue::devicedb::{entertainment_proxy, gradient_product_data};
 use hue::scene_icons;
 use z2m::api::ExposeLight;
 use z2m::convert::{
@@ -43,6 +43,7 @@ impl Z2mBackend {
 
         let product_data = DeviceProductData::guess_from_device(apidev);
         let metadata = LightMetadata::new(product_data.product_archetype.clone(), name);
+        let proxy = entertainment_proxy(&product_data.model_id);
 
         let effects =
             apidev.manufacturer.as_deref() == Some(DeviceProductData::SIGNIFY_MANUFACTURER_NAME);
@@ -131,7 +132,7 @@ impl Z2mBackend {
         let enttm = Entertainment {
             equalizer: true,
             owner: link_device,
-            proxy: true,
+            proxy,
             renderer: true,
             max_streams: None,
             renderer_reference: Some(link_light),
@@ -173,8 +174,8 @@ impl Z2mBackend {
         res.add(&link_zigcon, Resource::ZigbeeConnectivity(zigcon))?;
 
         // Devices that were saved by an earlier run are kept as they are, so
-        // bring their product data and icon up to date. Nothing is written (and
-        // no event is sent) when there is nothing to change.
+        // bring their product data, icon and stream proxy flag up to date. Nothing
+        // is written (and no event is sent) when there is nothing to change.
         let outdated = res.get::<Device>(&link_device).is_ok_and(|d| {
             d.product_data != fresh_product_data || d.metadata.archetype != fresh_archetype
         });
@@ -186,6 +187,12 @@ impl Z2mBackend {
             res.update::<Light>(&link_light.rid, |l| {
                 l.metadata.archetype = fresh_archetype;
             })?;
+        }
+        let proxy_outdated = res
+            .get::<Entertainment>(&link_enttm)
+            .is_ok_and(|e| e.proxy != proxy);
+        if proxy_outdated {
+            res.update::<Entertainment>(&link_enttm.rid, |e| e.proxy = proxy)?;
         }
         drop(res);
 
