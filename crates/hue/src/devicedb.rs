@@ -173,7 +173,7 @@ pub fn gradient_product_data(model_id: &str) -> GradientProductData {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::DeviceArchetype;
+    use crate::api::{DeviceArchetype, OrderType, OrientationType};
     use crate::devicedb::{
         gradient_product_data, hardware_platform_type, product_archetype, product_data,
     };
@@ -268,5 +268,23 @@ mod tests {
         ] {
             assert_eq!(product_archetype(model), Some(archetype), "{model}");
         }
+    }
+
+    #[test]
+    fn signe_orientation_is_fixed() {
+        // as on a real Hue bridge, where the app offers no orientation options
+        for model in ["915005987201", "915005987601"] {
+            let config = gradient_product_data(model).content_configuration;
+            assert_eq!(config.orientation, OrientationType::Vertical, "{model}");
+            assert_eq!(config.order, OrderType::Forward, "{model}");
+            assert!(!config.configurable, "{model}");
+        }
+    }
+
+    #[test]
+    fn other_gradient_lights_stay_configurable() {
+        let config = gradient_product_data("LCX003").content_configuration;
+        assert_eq!(config.orientation, OrientationType::Horizontal);
+        assert!(config.configurable);
     }
 }
