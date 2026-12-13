@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 
 use serde_json::json;
 
@@ -18,48 +19,68 @@ pub struct EntStream {
     pub target: String,
     pub addrs: BTreeMap<String, Vec<u16>>,
     pub channels: BTreeMap<u8, (u16, LightRecordMode)>,
+    /// Maximum number of light records in one message
+    chunk_size: NonZeroUsize,
 }
 
-/// Split `items` into the fewest slices of at most `max` elements each, with
-/// the slice sizes as even as possible (e.g. 5 items with `max` 4 become 3+2,
-/// not 4+1). Yields nothing for an empty slice.
-fn balanced_chunks<T>(items: &[T], max: usize) -> impl Iterator<Item = &[T]> {
-    let parts = items.len().div_ceil(max.max(1));
-    let base = items.len().checked_div(parts).unwrap_or(0);
-    let extra = items.len().checked_rem(parts).unwrap_or(0);
+/// The most light records that fit in one Zigbee message, as measured with a
+/// sniffer: a message has to fit in a radio frame of 127 bytes, which leaves
+/// room for 10 records of 7 bytes after the header and security overhead.
+/// This is also the most that a real Hue bridge puts in one message, and the
+/// default chunk size.
+const MAX_RECORDS_PER_MESSAGE: NonZeroUsize = NonZeroUsize::new(10).unwrap();
+
+/// The number of light records in each message of a frame of `records` records:
+/// the fewest messages of at most `chunk_size` records, with sizes as even as
+/// possible (e.g. 5 records with a chunk size of 4 become 3+2, not 4+1). A frame
+/// without records has no messages.
+fn message_sizes(records: usize, chunk_size: NonZeroUsize) -> impl Iterator<Item = usize> {
+    let messages = records.div_ceil(chunk_size.get());
+
+    // Every message gets an equal share of the records, and the first few of
+    // them one more to use up the rest. (The division by `messages` never runs
+    // for a frame without records, as there are no messages then.)
+    (0..messages).map(move |message| records / messages + usize::from(message < records % messages))
+}
+
+/// The number of records in the largest message of a frame of `records` records
+fn largest_message(records: usize, chunk_size: NonZeroUsize) -> usize {
+    // the first message is never smaller than the others
+    message_sizes(records, chunk_size).next().unwrap_or(0)
+}
+
+/// Whether the messages of a frame of `records` records hold more records than
+/// fit in a Zigbee radio frame
+fn exceeds_message_limit(records: usize, chunk_size: NonZeroUsize) -> bool {
+    largest_message(records, chunk_size) > MAX_RECORDS_PER_MESSAGE.get()
+}
+
+/// Split the records of a frame into the records of each message
+fn message_chunks<T>(items: &[T], chunk_size: NonZeroUsize) -> impl Iterator<Item = &[T]> {
     let mut rest = items;
 
-    (0..parts).map(move |i| {
-        let (chunk, tail) = rest.split_at(base + usize::from(i < extra));
+    message_sizes(items.len(), chunk_size).map(move |size| {
+        let (chunk, tail) = rest.split_at(size);
         rest = tail;
         chunk
     })
 }
 
 impl EntStream {
-    /// Maximum number of light records sent in one Zigbee entertainment
-    /// message.
-    ///
-    /// A message is 6 header bytes plus 7 bytes per light record, so 4 records
-    /// are 34 bytes. How much a single Zigbee message can carry depends on the
-    /// security level and on the route to the light (a source route takes 2
-    /// bytes per hop), and is only about 50 bytes in the worst case.
-    /// Messages with 6 records (48 bytes) were observed to be rejected with
-    /// `MESSAGE_TOO_LONG`, while 4 records leave enough room.
-    const MAX_RECORDS_PER_MESSAGE: usize = 4;
-
     #[must_use]
     pub fn new(
         counter: u32,
         target: &str,
         addrs: BTreeMap<String, Vec<u16>>,
         channels: BTreeMap<u8, (u16, LightRecordMode)>,
+        chunk_size: Option<NonZeroUsize>,
     ) -> Self {
         Self {
             stream: EntertainmentZigbeeStream::new(counter),
             target: target.to_string(),
             addrs,
             channels,
+            chunk_size: chunk_size.unwrap_or(MAX_RECORDS_PER_MESSAGE),
         }
     }
 
@@ -111,9 +132,38 @@ impl EntStream {
         blks
     }
 
+    /// Log how the frames of this stream are sent as Zigbee messages, and warn
+    /// when the messages would be too big
+    ///
+    /// This is done when the stream starts, so it goes by a frame with a record
+    /// for every channel. A client may send frames with fewer records.
+    fn log_message_plan(&self) {
+        let records = self.channels.len();
+        let messages = message_sizes(records, self.chunk_size).count();
+
+        log::debug!(
+            "Entertainment chunk size: {}, so {records} records are sent as {messages} message(s) per frame",
+            self.chunk_size,
+        );
+
+        // Zigbee2MQTT rejects a message that is too long, and Bifrost does not
+        // see that, so without a hint the lights would just not react.
+        if exceeds_message_limit(records, self.chunk_size) {
+            let largest = largest_message(records, self.chunk_size);
+            log::warn!(
+                "Entertainment frames of {records} records are sent in messages of up to \
+                 {largest} records, but a Zigbee message holds at most \
+                 {MAX_RECORDS_PER_MESSAGE} records, so Zigbee2MQTT will most likely reject \
+                 them and the lights will not react. Set `streaming_chunk_size` to \
+                 {MAX_RECORDS_PER_MESSAGE} or lower."
+            );
+        }
+    }
+
     pub async fn start_stream(&mut self, z2mws: &mut Z2mWebSocket) -> ApiResult<()> {
         log::debug!("Entertainment addrs: {:#?}", &self.addrs);
         log::debug!("Entertainment channels: {:#?}", &self.channels);
+        self.log_message_plan();
         for (dev, segments) in &self.addrs {
             let z2mreq = Self::z2m_set_entertainment_brightness(0xFE);
             z2mws.send(dev, &z2mreq).await?;
@@ -148,11 +198,11 @@ impl EntStream {
 
         // A single Zigbee message has limited room for payload. Frames with
         // many light records (e.g. multi-segment lamps such as the Hue Signe,
-        // or areas with several lights) are rejected with MESSAGE_TOO_LONG,
-        // so send them as several messages, each with its own frame counter.
-        //
-        // A frame without any matching light records is not sent at all.
-        for chunk in balanced_chunks(&blks, Self::MAX_RECORDS_PER_MESSAGE) {
+        // or areas with several lights) can be rejected with MESSAGE_TOO_LONG,
+        // so frames with more records than the chunk size are sent as several
+        // messages, each with its own frame counter. A frame without records
+        // is not sent.
+        for chunk in message_chunks(&blks, self.chunk_size) {
             let message = self.stream.frame(chunk.to_vec())?;
             z2mws
                 .send_entertainment_frame(&self.target, &message)
@@ -165,60 +215,133 @@ impl EntStream {
 
 #[cfg(test)]
 mod tests {
-    use super::{EntStream, balanced_chunks};
+    use std::collections::BTreeMap;
+    use std::num::NonZeroUsize;
 
-    fn sizes(len: usize, max: usize) -> Vec<usize> {
-        let items: Vec<usize> = (0..len).collect();
-        balanced_chunks(&items, max).map(<[usize]>::len).collect()
+    use super::{
+        EntStream, MAX_RECORDS_PER_MESSAGE, exceeds_message_limit, largest_message, message_chunks,
+        message_sizes,
+    };
+
+    fn nonzero(size: usize) -> NonZeroUsize {
+        NonZeroUsize::new(size).unwrap()
+    }
+
+    fn sizes(records: usize, chunk_size: usize) -> Vec<usize> {
+        message_sizes(records, nonzero(chunk_size)).collect()
+    }
+
+    fn largest(records: usize, chunk_size: usize) -> usize {
+        largest_message(records, nonzero(chunk_size))
+    }
+
+    fn exceeds(records: usize, chunk_size: usize) -> bool {
+        exceeds_message_limit(records, nonzero(chunk_size))
     }
 
     #[test]
-    fn empty_yields_no_chunks() {
+    fn an_empty_frame_is_not_sent() {
         assert_eq!(sizes(0, 4), Vec::<usize>::new());
     }
 
     #[test]
-    fn fits_in_one_chunk() {
+    fn a_frame_that_fits_is_one_message() {
         assert_eq!(sizes(1, 4), [1]);
         assert_eq!(sizes(3, 4), [3]);
         assert_eq!(sizes(4, 4), [4]);
     }
 
     #[test]
-    fn chunks_are_as_even_as_possible() {
+    fn messages_are_as_even_as_possible() {
         assert_eq!(sizes(5, 4), [3, 2]);
         assert_eq!(sizes(6, 4), [3, 3]);
         assert_eq!(sizes(8, 4), [4, 4]);
         assert_eq!(sizes(14, 4), [4, 4, 3, 3]);
+        assert_eq!(sizes(14, 7), [7, 7]);
     }
 
     #[test]
-    fn respects_the_maximum() {
-        for max in 1..=8 {
-            for len in 0..=40 {
-                let s = sizes(len, max);
-                assert_eq!(s.iter().sum::<usize>(), len);
-                assert!(s.iter().all(|&n| (1..=max).contains(&n)));
-                assert_eq!(s.len(), len.div_ceil(max));
+    fn messages_respect_the_chunk_size() {
+        for chunk_size in 1..=12 {
+            for records in 0..=60 {
+                let sizes = sizes(records, chunk_size);
+                assert_eq!(sizes.iter().sum::<usize>(), records);
+                assert!(sizes.iter().all(|n| (1..=chunk_size).contains(n)));
+                assert_eq!(sizes.len(), records.div_ceil(chunk_size));
             }
         }
     }
 
     #[test]
-    fn chunks_keep_the_original_order() {
+    fn chunks_keep_the_original_order_and_the_message_sizes() {
         let items: Vec<usize> = (0..14).collect();
-        let flat: Vec<usize> = balanced_chunks(&items, 4).flatten().copied().collect();
-        assert_eq!(flat, items);
+        for chunk_size in [1, 4, 7, 10, 16] {
+            let chunks: Vec<&[usize]> = message_chunks(&items, nonzero(chunk_size)).collect();
+            let lengths: Vec<usize> = chunks.iter().map(|chunk| chunk.len()).collect();
+            assert_eq!(
+                lengths,
+                sizes(items.len(), chunk_size),
+                "chunk size {chunk_size}"
+            );
+            assert_eq!(chunks.concat(), items, "chunk size {chunk_size}");
+        }
     }
 
     #[test]
-    fn zero_maximum_is_treated_as_one() {
-        assert_eq!(sizes(3, 0), [1, 1, 1]);
-    }
-
-    #[test]
-    fn two_signes_are_split_into_four_messages() {
+    fn signe_lamps_are_split_by_the_chunk_size() {
         // two Hue Signe lamps with 7 segments each: 14 records
-        assert_eq!(sizes(14, EntStream::MAX_RECORDS_PER_MESSAGE), [4, 4, 3, 3]);
+        assert_eq!(sizes(14, 16), [14]);
+        // with three more lights: 17 records
+        assert_eq!(sizes(17, 9), [9, 8]);
+        assert_eq!(sizes(17, 16), [9, 8]);
+    }
+
+    #[test]
+    fn the_largest_message_of_a_frame() {
+        assert_eq!(largest(17, 9), 9);
+        assert_eq!(largest(14, 16), 14);
+        assert_eq!(largest(24, 10), 8);
+        assert_eq!(largest(0, 10), 0);
+        // the first message is the largest
+        for records in 0..=60 {
+            let sizes = sizes(records, 7);
+            assert_eq!(
+                largest(records, 7),
+                sizes.iter().copied().max().unwrap_or(0)
+            );
+        }
+    }
+
+    #[test]
+    fn only_messages_of_more_than_the_maximum_exceed_the_limit() {
+        // 14 records in one message of 14 are too many for a radio frame
+        assert!(exceeds(14, 16));
+        // but 17 records at the same chunk size are split into 9 + 8
+        assert!(!exceeds(17, 16));
+        // and exactly the maximum still fits
+        assert!(!exceeds(10, 16));
+        assert!(exceeds(11, 16));
+    }
+
+    #[test]
+    fn no_message_is_larger_than_the_maximum_by_default() {
+        for records in 0..=60 {
+            assert!(
+                largest(records, MAX_RECORDS_PER_MESSAGE.get()) <= MAX_RECORDS_PER_MESSAGE.get(),
+                "{records} records"
+            );
+        }
+        // such as the frame of 11 records that is too long for one message
+        assert_eq!(sizes(11, MAX_RECORDS_PER_MESSAGE.get()), [6, 5]);
+    }
+
+    #[test]
+    fn the_chunk_size_defaults_to_the_most_that_fits_in_a_message() {
+        let stream = |chunk_size| {
+            EntStream::new(0, "light", BTreeMap::new(), BTreeMap::new(), chunk_size).chunk_size
+        };
+
+        assert_eq!(stream(None), MAX_RECORDS_PER_MESSAGE);
+        assert_eq!(stream(Some(nonzero(4))), nonzero(4));
     }
 }
