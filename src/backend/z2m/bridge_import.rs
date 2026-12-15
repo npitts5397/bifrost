@@ -8,12 +8,12 @@ use hue::api::{
     BridgeHome, Button, ContentConfiguration, ContentConfigurationOrder,
     ContentConfigurationOrientation, ContentConfigurationStatusType, Device, DeviceArchetype,
     DeviceProductData, Entertainment, EntertainmentSegment, EntertainmentSegments, GroupArchetype,
-    GroupMetadata, GroupedLight, Light, LightEffects, LightEffectsV2, LightMetadata,
+    GroupMetadata, GroupedLight, Light, LightEffect, LightEffects, LightEffectsV2, LightMetadata,
     LightTimedEffect, LightTimedEffects, Metadata, RType, Resource, ResourceLink, Room, Scene,
     SceneActive, SceneMetadata, SceneRecall, SceneStatus, Stub, Taurus, ZigbeeConnectivity,
     ZigbeeConnectivityStatus, Zone,
 };
-use hue::devicedb::gradient_product_data;
+use hue::devicedb::{HueEffects, gradient_product_data, hue_effects};
 use hue::scene_icons;
 use z2m::api::ExposeLight;
 use z2m::convert::{
@@ -44,8 +44,13 @@ impl Z2mBackend {
         let product_data = DeviceProductData::guess_from_device(apidev);
         let metadata = LightMetadata::new(product_data.product_archetype.clone(), name);
 
-        let effects =
-            apidev.manufacturer.as_deref() == Some(DeviceProductData::SIGNIFY_MANUFACTURER_NAME);
+        // Z2M reports some Hue lights (the Signe, for one) as "Philips", so take the
+        // manufacturer from the device database where we have the model
+        let effects = if product_data.certified {
+            hue_effects(&product_data.model_id)
+        } else {
+            HueEffects::NONE
+        };
         let gradient = apidev.expose_gradient();
         let gradient_product_data = gradient_product_data(&product_data.model_id);
 
@@ -83,15 +88,13 @@ impl Z2mBackend {
         });
         log::trace!("Detected gradient support: {:?}", &light.gradient);
 
-        if effects {
-            log::trace!("Detected Hue light: enabling effects");
-            light.effects = Some(LightEffects::all());
-            light.effects_v2 = Some(LightEffectsV2::all());
-            light.timed_effects = Some(LightTimedEffects {
-                status_values: Vec::from(LightTimedEffect::ALL),
-                status: LightTimedEffect::NoEffect,
-                effect_values: Vec::from(LightTimedEffect::ALL),
-            });
+        if effects.has_effects() {
+            log::trace!("Detected Hue light: enabling effects ({effects:?})");
+            light.effects = Some(LightEffects::with_values(effects.effects));
+            light.effects_v2 = Some(LightEffectsV2::with_values(effects.effects));
+        }
+        if effects.has_timed_effects() {
+            light.timed_effects = Some(LightTimedEffects::with_values(effects.timed_effects));
         }
 
         if gradient.is_some() {
@@ -161,6 +164,7 @@ impl Z2mBackend {
         let fresh = FreshLight {
             product_data: dev.product_data.clone(),
             archetype: dev.metadata.archetype.clone(),
+            light: light.clone(),
         };
 
         let mut res = self.state.lock().await;
@@ -175,9 +179,9 @@ impl Z2mBackend {
         res.add(&link_zigcon, Resource::ZigbeeConnectivity(zigcon))?;
 
         // A light that an earlier run saved is kept as it is. Bring up to date what
-        // that run may have saved differently: the product data and the icon. The
-        // gradient segments and the other entertainment data stay as saved, as
-        // entertainment areas are built from them.
+        // that run may have saved differently: the product data, the icon, and
+        // the effects. The gradient segments and the other entertainment data stay
+        // as saved, as entertainment areas are built from them.
         fresh.refresh(&mut res, &link_device, &link_light)?;
         drop(res);
 
@@ -482,11 +486,13 @@ impl Z2mBackend {
 }
 
 /// What this version derives for a light, which is used to bring up to date the
-/// product data and icon of a light that an earlier version saved.
+/// product data, icon and effects of a light that an earlier version saved.
 /// Nothing else is refreshed (see `add_light`).
 struct FreshLight {
     product_data: DeviceProductData,
     archetype: DeviceArchetype,
+    /// The light as this version creates it, for its effects
+    light: Light,
 }
 
 impl FreshLight {
@@ -498,7 +504,8 @@ impl FreshLight {
         link_device: &ResourceLink,
         link_light: &ResourceLink,
     ) -> ApiResult<()> {
-        self.refresh_product_data(res, link_device, link_light)
+        self.refresh_product_data(res, link_device, link_light)?;
+        self.refresh_effects(res, link_light)
     }
 
     /// The product data, and the icon (the archetype) of the device and the
@@ -528,6 +535,49 @@ impl FreshLight {
                 light.metadata.archetype = self.archetype.clone();
             }
         })
+    }
+
+    /// Which effects a light offers, which is what the Hue app lists (the style of
+    /// gradient lights is among them). Lights saved before their manufacturer was
+    /// known to be Signify have none, and lights saved before the effects of a
+    /// model were known may have others than a real Hue bridge lists. The state
+    /// of an effect that is running is not compared, and is kept.
+    fn refresh_effects(&self, res: &mut Resources, link_light: &ResourceLink) -> ApiResult<()> {
+        let saved = res.get::<Light>(link_light)?;
+        if OfferedEffects::from(saved) == OfferedEffects::from(&self.light) {
+            return Ok(());
+        }
+
+        res.update::<Light>(&link_light.rid, |light| {
+            light.effects.clone_from(&self.light.effects);
+            light.effects_v2.clone_from(&self.light.effects_v2);
+            light.timed_effects.clone_from(&self.light.timed_effects);
+        })
+    }
+}
+
+/// The effects that a light lists as the ones it offers: those of `effects`,
+/// `effects_v2` and `timed_effects`, if it has them
+#[derive(PartialEq)]
+struct OfferedEffects<'a> {
+    effects: Option<&'a [LightEffect]>,
+    effects_v2: Option<&'a [LightEffect]>,
+    timed_effects: Option<&'a [LightTimedEffect]>,
+}
+
+impl<'a> From<&'a Light> for OfferedEffects<'a> {
+    fn from(light: &'a Light) -> Self {
+        Self {
+            effects: light.effects.as_ref().map(|fx| fx.effect_values.as_slice()),
+            effects_v2: light
+                .effects_v2
+                .as_ref()
+                .map(|fx| fx.action.effect_values.as_slice()),
+            timed_effects: light
+                .timed_effects
+                .as_ref()
+                .map(|fx| fx.effect_values.as_slice()),
+        }
     }
 }
 

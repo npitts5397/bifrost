@@ -9,7 +9,7 @@ use std::io::stdin;
 use serde_json::Deserializer;
 
 use hue::api::DeviceProductData;
-use hue::devicedb::{SimpleProductData, product_data};
+use hue::devicedb::{HueEffects, SimpleProductData, product_data};
 
 fn print_std(obj: DeviceProductData) {
     let spd = SimpleProductData {
@@ -19,6 +19,7 @@ fn print_std(obj: DeviceProductData) {
         product_archetype: obj.product_archetype,
         hardware_platform_type: obj.hardware_platform_type.as_deref(),
         gradient: None,
+        effects: HueEffects::ALL,
     };
     println!(
         "{:?} => {},",
