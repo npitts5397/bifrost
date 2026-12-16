@@ -268,6 +268,40 @@ mod tests {
         }
     }
 
+    // Positions are those of the channels that a real Hue bridge lists for a Signe,
+    // one for each segment: they differ in z only
+    #[test]
+    fn signe_channel_positions() {
+        let (low, middle, high) = ((-0.4, 0.8, -0.4), (-0.4, 0.8, 0.0), (-0.4, 0.8, 0.4));
+        for model in ["915005987201", "915005987601"] {
+            let positions: Vec<_> = gradient_product_data(model)
+                .entertainment_channel_positions
+                .iter()
+                .map(|pos| (pos.x, pos.y, pos.z))
+                .collect();
+            assert_eq!(
+                positions,
+                [low, low, middle, middle, middle, high, high],
+                "{model}"
+            );
+        }
+    }
+
+    // Channels are made from the segments, with a position each
+    #[test]
+    fn every_gradient_segment_has_a_channel_position() {
+        for (model, data) in super::PRODUCT_DATA.iter() {
+            let Some(gradient) = &data.gradient else {
+                continue;
+            };
+            assert!(
+                gradient.entertainment_channel_positions.len()
+                    >= gradient.entertainment_segments.len(),
+                "{model}"
+            );
+        }
+    }
+
     #[test]
     fn signe_product_data() {
         for model in ["915005987201", "915005987601"] {
