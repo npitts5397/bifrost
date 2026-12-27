@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use chrono::{Duration, Utc};
 use serde_json::json;
 
 use hue::stream::HueStreamLightsV2;
@@ -12,12 +13,14 @@ use zcl::attr::ZclDataType;
 
 use crate::backend::z2m::websocket::Z2mWebSocket;
 use crate::error::ApiResult;
+use crate::model::frame_interval::FrameInterval;
 
 pub struct EntStream {
     pub stream: EntertainmentZigbeeStream,
     pub target: String,
     pub addrs: BTreeMap<String, Vec<u16>>,
     pub channels: BTreeMap<u8, (u16, LightRecordMode)>,
+    frame_interval: FrameInterval,
 }
 
 impl EntStream {
@@ -27,12 +30,14 @@ impl EntStream {
         target: &str,
         addrs: BTreeMap<String, Vec<u16>>,
         channels: BTreeMap<u8, (u16, LightRecordMode)>,
+        frame_interval: Duration,
     ) -> Self {
         Self {
             stream: EntertainmentZigbeeStream::new(counter),
             target: target.to_string(),
             addrs,
             channels,
+            frame_interval: FrameInterval::new(frame_interval),
         }
     }
 
@@ -118,6 +123,12 @@ impl EntStream {
         frame: &HueStreamLightsV2,
     ) -> ApiResult<()> {
         let blks = self.generate_frame(frame);
+
+        // Set the fade ("smoothing") to last until the next frame, so the lights
+        // change evenly. A real Hue bridge does the same, but with fixed steps:
+        // 40 ms, or 80 ms if a light is only updated in every other message.
+        let fade = self.frame_interval.update(Utc::now());
+        self.stream.set_smoothing_duration(fade)?;
 
         let message = self.stream.frame(blks)?;
         z2mws.send_entertainment_frame(&self.target, &message).await
