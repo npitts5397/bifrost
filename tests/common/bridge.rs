@@ -290,8 +290,7 @@ impl TestBridge {
             "z2m": z2m,
             "bifrost": {
                 "state_file": workdir.join("state.yaml"),
-                "cert_file": workdir.join("cert.pem"),
-                "entertainment_segment_binning": true
+                "cert_file": workdir.join("cert.pem")
             }
         }))?)
     }
