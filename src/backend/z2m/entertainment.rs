@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
+use chrono::{Duration, Utc};
 use serde_json::json;
 
 use hue::stream::HueStreamLightsV2;
@@ -13,6 +14,7 @@ use zcl::attr::ZclDataType;
 
 use crate::backend::z2m::websocket::Z2mWebSocket;
 use crate::error::ApiResult;
+use crate::model::frame_interval::FrameInterval;
 
 pub struct EntStream {
     pub stream: EntertainmentZigbeeStream,
@@ -21,6 +23,7 @@ pub struct EntStream {
     pub channels: BTreeMap<u8, (u16, LightRecordMode)>,
     /// Maximum number of light records in one message
     chunk_size: NonZeroUsize,
+    frame_interval: FrameInterval,
 }
 
 /// The most light records that fit in one Zigbee message, as measured with a
@@ -74,6 +77,7 @@ impl EntStream {
         addrs: BTreeMap<String, Vec<u16>>,
         channels: BTreeMap<u8, (u16, LightRecordMode)>,
         chunk_size: Option<NonZeroUsize>,
+        frame_interval: Duration,
     ) -> Self {
         Self {
             stream: EntertainmentZigbeeStream::new(counter),
@@ -81,6 +85,7 @@ impl EntStream {
             addrs,
             channels,
             chunk_size: chunk_size.unwrap_or(MAX_RECORDS_PER_MESSAGE),
+            frame_interval: FrameInterval::new(frame_interval),
         }
     }
 
@@ -196,6 +201,12 @@ impl EntStream {
     ) -> ApiResult<()> {
         let blks = self.generate_frame(frame);
 
+        // Set the fade ("smoothing") to last until the next frame, so the lights
+        // change evenly. A real Hue bridge does the same, but with fixed steps:
+        // 40 ms, or 80 ms if a light is only updated in every other message.
+        let fade = self.frame_interval.update(Utc::now());
+        self.stream.set_smoothing_duration(fade)?;
+
         // A single Zigbee message has limited room for payload. Frames with
         // many light records (e.g. multi-segment lamps such as the Hue Signe,
         // or areas with several lights) can be rejected with MESSAGE_TOO_LONG,
@@ -217,6 +228,8 @@ impl EntStream {
 mod tests {
     use std::collections::BTreeMap;
     use std::num::NonZeroUsize;
+
+    use chrono::Duration;
 
     use super::{
         EntStream, MAX_RECORDS_PER_MESSAGE, exceeds_message_limit, largest_message, message_chunks,
@@ -338,7 +351,16 @@ mod tests {
     #[test]
     fn the_chunk_size_defaults_to_the_most_that_fits_in_a_message() {
         let stream = |chunk_size| {
-            EntStream::new(0, "light", BTreeMap::new(), BTreeMap::new(), chunk_size).chunk_size
+            let interval = Duration::milliseconds(50);
+            EntStream::new(
+                0,
+                "light",
+                BTreeMap::new(),
+                BTreeMap::new(),
+                chunk_size,
+                interval,
+            )
+            .chunk_size
         };
 
         assert_eq!(stream(None), MAX_RECORDS_PER_MESSAGE);

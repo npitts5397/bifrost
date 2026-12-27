@@ -161,12 +161,8 @@ z2m:
     # If not specified, uses a default of 20, which is an attempt to balance
     # responsiveness against load on the Zigbee mesh.
     #
-    # Because of the smoothing algorithm Bifrost uses, the results will look
-    # *better* if this is not set higher than needed.
-    #
-    # For example, 30 fps content will look good at 10, 20 or 30 streaming_fps,
-    # but worse at streaming_fps: 60, because the frame-to-frame transition
-    # time will be wrong for the content.
+    # Bifrost measures the actual frame rate, and fades the lights between frames
+    # to match it.
     #
     # Rules of thumb(s), for best results:
     # - Higher numbers mean greater load on your Zigbee mesh.

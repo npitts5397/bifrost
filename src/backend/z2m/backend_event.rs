@@ -703,19 +703,19 @@ impl Z2mBackend {
 
         if let Some(target) = targets.first() {
             let chunk_size = self.server.streaming_chunk_size;
-            let mut es = EntStream::new(self.counter, target, addrs, channels, chunk_size);
+            let mut es = EntStream::new(
+                self.counter,
+                target,
+                addrs,
+                channels,
+                chunk_size,
+                self.throttle.interval(),
+            );
 
             // hack: This diverges from the observed behavior of the Hue bridge.
             // The real fix is to persist the latest value of the entertainment counter,
             // but for now resetting the stream to the last known counter seems to work good enough.
             es.reset_stream(z2mws).await?;
-
-            // Not even a real Philips Hue bridge uses this trick!
-            //
-            // We set the entertainment mode fade speed ("smoothing")
-            // to fit the target frame rate, to ensure perfectly smooth
-            // transitionss, even at low frame rates!
-            es.stream.set_smoothing_duration(self.throttle.interval())?;
 
             es.start_stream(z2mws).await?;
 
