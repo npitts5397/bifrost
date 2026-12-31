@@ -22,6 +22,30 @@ bifrost:
   # (this might require pairing the Hue App again)
   cert_file: "cert.pem"
 
+  # Entertainment mode ("Hue Sync") segment binning [optional!]
+  #
+  # Some multi-segment lights are grouped into fewer entertainment channels by
+  # a real Hue bridge, depending on where the light is placed in the
+  # entertainment area. Bifrost does the same for the lights where this has
+  # been measured, which currently is only the Hue Signe gradient floor lamp:
+  #
+  # - In the front or middle of the room, it gets up to 3 channels (bottom,
+  #   middle and top).
+  # - In the back of the room, the whole lamp is 1 channel.
+  #
+  # Fewer channels mean less Zigbee traffic while streaming.
+  #
+  # Set this to false to get a channel for every segment, at fixed positions
+  # that do not depend on where the light is placed.
+  #
+  # This is applied when an entertainment area is created, or when the
+  # placement of its lights is saved. Areas saved earlier keep the channels they
+  # have until then. Clients such as HyperHDR or LedFx may have to be set up
+  # again when the number of channels changes.
+  #
+  # Defaults to true
+  entertainment_segment_binning: true
+
 # Bridge section
 #
 # Settings for hue bridge emulation
@@ -151,6 +175,46 @@ z2m:
     # - There usually no reason to go above 60.
     # - Have fun experimenting :-)
     streaming_fps: 20
+
+    # Streaming mode ("Entertainment mode" / "Hue Sync") chunk size
+    # [optional!]
+    #
+    # Every frame of an entertainment stream contains one record per
+    # entertainment channel (one per light, or one per segment for
+    # multi-segment lights such as the Hue Signe or gradient lightstrips),
+    # and is sent to the lights in Zigbee messages.
+    #
+    # A Zigbee message can only carry so many records. When a frame has more
+    # records than that, Zigbee2MQTT rejects the message with
+    # MESSAGE_TOO_LONG, and none of the lights receive the frame.
+    #
+    # Frames with more records than the chunk size are therefore split into
+    # several, evenly sized, messages that are sent back to back (so with a
+    # chunk size of 9 to 16, a 17-record frame becomes two messages of 9 and 8
+    # records). Frames with no more records than the chunk size are sent as
+    # one message.
+    #
+    # If not specified, uses a default of 10, which is the most that fits in
+    # one Zigbee message (see below).
+    #
+    # Rules of thumb(s):
+    # - A message has to fit in one Zigbee radio frame of 127 bytes, which
+    #   leaves room for 10 records on a direct link. A Hue bridge also sends
+    #   at most 10 records in one message.
+    # - A route through a relay takes a few more bytes, so 9 records may be
+    #   the most that fits there, and the route can change over time. This
+    #   was measured on one setup, so yours may differ.
+    # - If you see MESSAGE_TOO_LONG errors from Zigbee2MQTT, or the lights of
+    #   an area do not react to the stream at all, lower the chunk size step
+    #   by step (start with 9) until they do.
+    # - Higher values mean fewer Zigbee messages per frame, and therefore less
+    #   load on your Zigbee mesh and adapter, as long as the messages are
+    #   accepted. Lower values leave more room, but cost more messages.
+    # - When a stream starts that sends messages of more than 10 records
+    #   (because of a chunk size above 10), a warning is logged, since those do
+    #   not fit in a radio frame. The log (at debug level) also tells how many
+    #   messages each frame of the stream is sent as.
+    streaming_chunk_size: 10
   ...
 
 # In-memory Zigbee2MQTT test server [optional!]
